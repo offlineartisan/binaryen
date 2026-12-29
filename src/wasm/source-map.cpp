@@ -105,7 +105,16 @@ void SourceMapReader::parse(Module& wasm) {
       throw MapParseException("Source map sourcesContent is not an array");
     }
     for (size_t i = 0; i < sc->size(); i++) {
-      wasm.debugInfoSourcesContent.emplace_back(sc[i]->getString());
+      json::Ref v = sc[i];
+      if (v->isNull()) {
+        wasm.debugInfoSourcesContent.push_back(std::nullopt);
+      } else if (v->isString()) {
+        wasm.debugInfoSourcesContent.emplace_back(std::in_place,
+                                                  v->getString());
+      } else {
+        throw MapParseException(
+          "Source map sourcesContent element is not a string or null");
+      }
     }
   }
 

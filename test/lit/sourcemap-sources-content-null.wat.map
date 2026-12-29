@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["missing.c", "main.c", "empty.c", "generated.c"],
+  "sourcesContent": [null, "#include <stdio.h>\nint main() { return 0; }", "", null],
+  "names": [],
+  "mappings": ""
+}

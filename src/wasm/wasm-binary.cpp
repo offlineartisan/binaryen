@@ -1519,7 +1519,18 @@ void WasmBinaryWriter::writeSourceMapProlog() {
   writeStringVector("sources", wasm->debugInfoFileNames);
 
   if (!wasm->debugInfoSourcesContent.empty()) {
-    writeStringVector("sourcesContent", wasm->debugInfoSourcesContent);
+    *sourceMap << "\"sourcesContent\":[";
+    for (size_t i = 0; i < wasm->debugInfoSourcesContent.size(); i++) {
+      if (i > 0) {
+        *sourceMap << ",";
+      }
+      if (wasm->debugInfoSourcesContent[i]) {
+        *sourceMap << "\"" << *wasm->debugInfoSourcesContent[i] << "\"";
+      } else {
+        *sourceMap << "null";
+      }
+    }
+    *sourceMap << "],";
   }
 
   writeStringVector("names", wasm->debugInfoSymbolNames);

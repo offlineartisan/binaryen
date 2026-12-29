@@ -249,6 +249,84 @@ TEST_F(SourceMapTest, SourcesContent) {
             "Gott, Welt!\\\"); return 0;}");
 }
 
+TEST_F(SourceMapTest, SourcesContentNullRoundTrip) {
+  std::string sourceMap = R"(
+    {
+      "version": 3,
+      "sources": ["missing.c", "main.c", "empty.c", "escaped.c", "tail.c"],
+      "sourcesContent": [null, "int main() {}", "", "line1\n\"line2\"\\", null],
+      "mappings": ""
+    }
+  )";
+  parseMap(sourceMap);
+  ASSERT_EQ(wasm.debugInfoSourcesContent.size(), 5u);
+  EXPECT_FALSE(wasm.debugInfoSourcesContent[0].has_value());
+  EXPECT_EQ(wasm.debugInfoSourcesContent[1], "int main() {}");
+  ASSERT_TRUE(wasm.debugInfoSourcesContent[2].has_value());
+  EXPECT_EQ(*wasm.debugInfoSourcesContent[2], "");
+  EXPECT_EQ(wasm.debugInfoSourcesContent[3], "line1\\n\\\"line2\\\"\\\\");
+  EXPECT_FALSE(wasm.debugInfoSourcesContent[4].has_value());
+
+  // Round-trip through WasmBinaryWriter and WasmBinaryReader.
+  BufferWithRandomAccess wasmBuf;
+  std::stringstream mapStream;
+  PassOptions options;
+  WasmBinaryWriter writer(&wasm, wasmBuf, options);
+  writer.setSourceMap(&mapStream, "out.map");
+  writer.write();
+
+  std::string mapStr = mapStream.str();
+  EXPECT_THAT(
+    mapStr,
+    ::testing::HasSubstr(
+      R"("sourcesContent":[null,"int main() {}","","line1\n\"line2\"\\",null])"));
+
+  std::vector<char> wasmBytes(wasmBuf.begin(), wasmBuf.end());
+  std::vector<char> mapBytes(mapStr.begin(), mapStr.end());
+  Module roundTripped;
+  WasmBinaryReader binaryReader(
+    roundTripped, FeatureSet::MVP, wasmBytes, mapBytes);
+  binaryReader.read();
+  EXPECT_EQ(roundTripped.debugInfoSourcesContent, wasm.debugInfoSourcesContent);
+
+  // All-null sourcesContent also round-trips cleanly.
+  Module allNull;
+  allNull.debugInfoFileNames = {"a.c"};
+  allNull.debugInfoSourcesContent = {std::nullopt};
+  BufferWithRandomAccess allNullBuf;
+  std::stringstream allNullMap;
+  WasmBinaryWriter allNullWriter(&allNull, allNullBuf, options);
+  allNullWriter.setSourceMap(&allNullMap, "all-null.map");
+  allNullWriter.write();
+  EXPECT_THAT(allNullMap.str(),
+              ::testing::HasSubstr("\"sourcesContent\":[null]"));
+}
+
+TEST_F(SourceMapTest, SourcesContentBadElements) {
+  std::string sourceMap = R"(
+    {
+      "version": 3,
+      "sources": [],
+      "sourcesContent": 123,
+      "mappings": ""
+    }
+  )";
+  ExpectParseError(sourceMap, "Source map sourcesContent is not an array");
+
+  const std::vector<std::string> badElements = {
+    R"({"version": 3, "sources": ["a.c"], "sourcesContent": [123], "mappings": ""})",
+    R"({"version": 3, "sources": ["a.c"], "sourcesContent": [true], "mappings": ""})",
+    R"({"version": 3, "sources": ["a.c"], "sourcesContent": [false], "mappings": ""})",
+    R"({"version": 3, "sources": ["a.c"], "sourcesContent": [{}], "mappings": ""})",
+    R"({"version": 3, "sources": ["a.c"], "sourcesContent": [[]], "mappings": ""})",
+    R"({"version": 3, "sources": ["a.c", "b.c", "c.c"], "sourcesContent": ["ok", null, 42], "mappings": ""})",
+  };
+  for (auto bad : badElements) {
+    ExpectParseError(
+      bad, "Source map sourcesContent element is not a string or null");
+  }
+}
+
 // Regression test: updateSymbol calls for prologLocation/epilogLocation were
 // inside the debugLocations loop instead of outside. When debugLocations is
 // empty, the loop never executes and the locations are not updated.
