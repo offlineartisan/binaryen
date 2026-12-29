@@ -2752,11 +2752,12 @@ public:
   // source map and are encoded as in the original JSON (UTF-8 encoded with
   // with escaped quotes and slashes). The string values are uninterpreted in
   // Binaryen, and they are written directly back out without re-encoding.
+  // Elements of debugInfoSourcesContent may be nullopt to represent JSON null.
   std::vector<std::string> debugInfoFileNames;
   std::vector<std::string> debugInfoSymbolNames;
   std::string debugInfoSourceRoot;
   std::string debugInfoFile;
-  std::vector<std::string> debugInfoSourcesContent;
+  std::vector<std::optional<std::string>> debugInfoSourcesContent;
 
   // `features` are the features allowed to be used in this module and should be
   // respected regardless of the value of`hasFeaturesSection`.
